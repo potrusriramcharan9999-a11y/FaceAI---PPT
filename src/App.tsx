@@ -110,7 +110,6 @@ export function App() {
   const [isFullscreen, setIsFullscreen] = useState(false);
 
   // Control center state
-  const [launchMode, setLaunchMode] = useState<ControlMode>('keyboard');
   const [voiceEnabled, setVoiceEnabled] = useState(false);
   const [soundEnabled, setSoundEnabled] = useState(false);
   const [sensitivity, setSensitivity] = useState(0.55);
@@ -221,24 +220,20 @@ export function App() {
     },
   });
 
-  // Launch screen start action — activates ONLY the chosen mode
+  // Launch screen start action
   const handleStart = useCallback(() => {
-    applyControlMode(launchMode);
     setStarted(true);
     setCurrentIndex(0);
     setDirection(1);
-    const hint =
-      launchMode === 'both'
-        ? 'Voice + Clap active · Arrow keys ready'
-        : launchMode === 'voice'
-        ? 'Say "Next slide" or "Previous slide"'
-        : launchMode === 'sound'
-        ? '1 clap: Next · 2 claps: Previous'
-        : 'Use Arrow keys, Space, O (Overview) or F (Fullscreen)';
     window.setTimeout(() => {
-      showFeedback('info', 'PRESENTATION READY', hint, 3200);
+      showFeedback(
+        'info',
+        'PRESENTATION READY',
+        'Use Arrow keys, Space, O (Overview) or F (Fullscreen)',
+        3000
+      );
     }, 550);
-  }, [applyControlMode, launchMode, showFeedback]);
+  }, [showFeedback]);
 
   // Keyboard navigation
   useEffect(() => {
@@ -324,15 +319,7 @@ export function App() {
 
         {/* Launch Screen Overlay */}
         <AnimatePresence>
-          {!started && (
-            <LaunchScreen
-              selectedMode={launchMode}
-              onSelectMode={setLaunchMode}
-              onStart={handleStart}
-              voiceSupported={voice.isSupported}
-              soundSupported={clap.isSupported}
-            />
-          )}
+          {!started && <LaunchScreen onStart={handleStart} />}
         </AnimatePresence>
 
         {/* Active Full-Screen Keynote Stage */}
