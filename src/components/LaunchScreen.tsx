@@ -6,12 +6,24 @@ interface LaunchScreenProps {
   onStart: () => void;
 }
 
-const INTRO_DURATION = 6.2; // seconds for Acts 1 -> 3 before Title Reveal holds
+const INTRO_DURATION = 15.0; // 15-second theatrical opening film
+
 const ACT_LABELS = [
-  { start: 0, end: 1.7, text: 'INITIALIZING NEURAL VISION CORE' },
-  { start: 1.7, end: 3.9, text: 'BIOMETRIC MESH · SVD + ARCFACE 512-D' },
-  { start: 3.9, end: 5.5, text: 'VECTOR EMBEDDING · COSINE SIMILARITY' },
-  { start: 5.5, end: 999, text: 'SYSTEM READY · 10 KEYNOTE SCENES' },
+  { start: 0, end: 2.6, text: 'A NEW ERA OF INTELLIGENT VISION' },
+  { start: 2.6, end: 5.2, text: 'POWERED BY LINEAR ALGEBRA & DEEP LEARNING' },
+  { start: 5.2, end: 8.8, text: 'BIOMETRIC MESH · SVD + ARCFACE 512-D' },
+  { start: 8.8, end: 11.4, text: 'EXTRACTING 512-DIMENSIONAL FACE EMBEDDING' },
+  { start: 11.4, end: 13.7, text: 'COSINE SIMILARITY · IDENTITY VERIFIED' },
+  { start: 13.7, end: 999, text: 'SYSTEM READY · 10 KEYNOTE SCENES' },
+];
+
+const MATH_GLYPHS = [
+  { text: 'A = UΣVᵀ', angle: -2.4, r: 230, z: -60, size: 22, color: '#a78bfa' },
+  { text: 'ℝ⁵¹²', angle: -0.65, r: 255, z: 40, size: 20, color: '#22d3ee' },
+  { text: 'Aₖ = UₖΣₖVₖᵀ', angle: 0.72, r: 245, z: -30, size: 18, color: '#38bdf8' },
+  { text: 'cos(θ)', angle: 2.35, r: 235, z: 50, size: 19, color: '#67e8f9' },
+  { text: 'σ₁ ≥ σ₂ ≥ … ≥ σₖ', angle: 3.1, r: 270, z: -80, size: 15, color: '#c4b5fd' },
+  { text: '(A · B) / ||A|| ||B||', angle: -1.55, r: 215, z: 20, size: 15, color: '#7dd3fc' },
 ];
 
 function clamp01(v: number): number {
@@ -30,14 +42,28 @@ function easeOutExpo(t: number): number {
   return t === 1 ? 1 : 1 - Math.pow(2, -10 * t);
 }
 
-interface FacePoint {
+function smoothWindow(t: number, start: number, fadeIn: number, holdEnd: number, fadeOut: number): number {
+  if (t <= start || t >= holdEnd + fadeOut) return 0;
+  if (t < start + fadeIn) return easeOutCubic(clamp01((t - start) / fadeIn));
+  if (t > holdEnd) return 1 - easeInOutCubic(clamp01((t - holdEnd) / fadeOut));
+  return 1;
+}
+
+interface IntroParticle {
+  // Deep warp start
+  sx: number;
+  sy: number;
+  sz: number;
+  // Sculpted 3D face target (Act III)
   fx: number;
   fy: number;
   fz: number;
-  sx: number; // start warp position (random spherical)
-  sy: number;
-  sz: number;
-  ox: number; // orbital burst ring target
+  // 512-D matrix cylinder/lattice target (Act IV)
+  gx: number;
+  gy: number;
+  gz: number;
+  // Final serene orbital ring target (Act VI)
+  ox: number;
   oy: number;
   oz: number;
   size: number;
@@ -46,31 +72,45 @@ interface FacePoint {
   seed: number;
 }
 
-function buildIntroParticles(): { pts: FacePoint[]; edges: [number, number][] } {
-  const pts: FacePoint[] = [];
+function buildIntroParticles(): { pts: IntroParticle[]; edges: [number, number][] } {
+  const pts: IntroParticle[] = [];
 
-  // Deterministic pseudo-random helper
-  let s = 1337;
+  let s = 2027;
   const rand = () => {
     s = (s * 16807) % 2147483647;
     return (s - 1) / 2147483646;
   };
 
   const add = (fx: number, fy: number, fz: number, size: number, bright: number, landmark: boolean) => {
+    const idx = pts.length;
     const angle = rand() * Math.PI * 2;
-    const dist = 280 + rand() * 520;
-    const ringAngle = (pts.length * 0.6180339) * Math.PI * 2;
-    const ringR = 195 + (rand() - 0.5) * 95;
+    const dist = 300 + rand() * 580;
+
+    // 3D embedding lattice cylinder coords (32 cols x ~12 rows)
+    const cols = 28;
+    const col = idx % cols;
+    const row = Math.floor(idx / cols);
+    const gx = (col / (cols - 1) - 0.5) * 380;
+    const gy = (row / 12 - 0.5) * 190;
+    const gz = Math.sin((col / cols) * Math.PI * 2) * 58;
+
+    // Final golden-angle orbital constellation
+    const ringA = idx * 0.6180339887 * Math.PI * 2;
+    const ringR = 230 + (rand() - 0.5) * 110;
+
     pts.push({
+      sx: Math.cos(angle) * dist,
+      sy: Math.sin(angle) * dist * 0.72,
+      sz: -480 + rand() * 780,
       fx,
       fy,
       fz,
-      sx: Math.cos(angle) * dist,
-      sy: Math.sin(angle) * dist * 0.72,
-      sz: -420 + rand() * 680,
-      ox: Math.cos(ringAngle) * ringR,
-      oy: Math.sin(ringAngle) * ringR,
-      oz: (rand() - 0.5) * 140,
+      gx,
+      gy,
+      gz,
+      ox: Math.cos(ringA) * ringR,
+      oy: Math.sin(ringA) * ringR * 0.84,
+      oz: (rand() - 0.5) * 160,
       size,
       bright,
       landmark,
@@ -82,7 +122,7 @@ function buildIntroParticles(): { pts: FacePoint[]; edges: [number, number][] } 
   for (let i = 0; i < 48; i++) {
     const t = (i / 48) * Math.PI * 2;
     const jaw = Math.sin(t) > 0 ? 1 - 0.17 * Math.pow(Math.sin(t), 1.65) : 1;
-    add(Math.cos(t) * 114 * jaw, Math.sin(t) * 148, -Math.abs(Math.cos(t)) * 22 + 12, 2.0, 0.88, true);
+    add(Math.cos(t) * 116 * jaw, Math.sin(t) * 150, -Math.abs(Math.cos(t)) * 22 + 12, 2.0, 0.88, true);
   }
 
   // Facial 3D surface lattice
@@ -92,9 +132,9 @@ function buildIntroParticles(): { pts: FacePoint[]; edges: [number, number][] } 
     const cols = Math.max(5, Math.round(hw * 11));
     for (let c = 0; c < cols; c++) {
       const nx = cols === 1 ? 0 : -1 + (c / (cols - 1)) * 2;
-      const noseBoost = Math.exp(-Math.pow(nx / 0.18, 2) - Math.pow((ny - 0.05) / 0.25, 2)) * 26;
-      const z = Math.sqrt(Math.max(0, 1 - nx * nx * 0.85 - ny * ny * 0.82)) * 56 + noseBoost;
-      add(nx * hw * 105, ny * 136, z, 1.35, 0.5, false);
+      const noseBoost = Math.exp(-Math.pow(nx / 0.18, 2) - Math.pow((ny - 0.05) / 0.25, 2)) * 27;
+      const z = Math.sqrt(Math.max(0, 1 - nx * nx * 0.85 - ny * ny * 0.82)) * 58 + noseBoost;
+      add(nx * hw * 107, ny * 138, z, 1.35, 0.52, false);
     }
   }
 
@@ -102,7 +142,7 @@ function buildIntroParticles(): { pts: FacePoint[]; edges: [number, number][] } 
   for (const side of [-1, 1]) {
     for (let i = 0; i < 9; i++) {
       const t = i / 8;
-      add(side * (22 + t * 48), -48 - Math.sin(t * Math.PI) * 9 + t * 3, 56 - t * 14, 1.9, 0.92, true);
+      add(side * (22 + t * 48), -48 - Math.sin(t * Math.PI) * 9 + t * 3, 56 - t * 14, 1.9, 0.94, true);
     }
   }
 
@@ -112,13 +152,13 @@ function buildIntroParticles(): { pts: FacePoint[]; edges: [number, number][] } 
     const cy = -26;
     for (let i = 0; i < 16; i++) {
       const t = (i / 16) * Math.PI * 2;
-      add(cx + Math.cos(t) * 20, cy + Math.sin(t) * 8.5, 52, 1.8, 1, true);
+      add(cx + Math.cos(t) * 20, cy + Math.sin(t) * 8.5, 52, 1.85, 1, true);
     }
     for (let i = 0; i < 8; i++) {
       const t = (i / 8) * Math.PI * 2;
-      add(cx + Math.cos(t) * 5.6, cy + Math.sin(t) * 5.6, 56, 1.7, 1, true);
+      add(cx + Math.cos(t) * 5.6, cy + Math.sin(t) * 5.6, 56, 1.75, 1, true);
     }
-    add(cx, cy, 58, 2.8, 1, true);
+    add(cx, cy, 58, 2.9, 1, true);
   }
 
   // Nose bridge & wings
@@ -128,7 +168,7 @@ function buildIntroParticles(): { pts: FacePoint[]; edges: [number, number][] } 
   }
   for (let i = 0; i < 9; i++) {
     const t = -1 + (i / 8) * 2;
-    add(t * 21, 31 + Math.abs(t) * 4, 72 - Math.abs(t) * 14, 1.75, 0.9, true);
+    add(t * 21, 31 + Math.abs(t) * 4, 72 - Math.abs(t) * 14, 1.8, 0.9, true);
   }
 
   // Mouth
@@ -138,7 +178,7 @@ function buildIntroParticles(): { pts: FacePoint[]; edges: [number, number][] } 
     if (i % 2 === 0) add(t * 28, 74 + Math.cos(t * Math.PI * 0.5) * 5.5, 64 - Math.abs(t) * 16, 1.45, 0.78, false);
   }
 
-  // Precompute neighbor edges for wireframe mesh
+  // Neighbor edges for wireframe face mesh
   const edges: [number, number][] = [];
   for (let i = 0; i < pts.length; i++) {
     for (let j = i + 1; j < pts.length; j++) {
@@ -152,6 +192,11 @@ function buildIntroParticles(): { pts: FacePoint[]; edges: [number, number][] } 
   return { pts, edges };
 }
 
+function formatTime(sec: number): string {
+  const s = Math.max(0, Math.min(INTRO_DURATION, sec));
+  return `00:${String(Math.floor(s)).padStart(2, '0')}`;
+}
+
 export function LaunchScreen({ onStart }: LaunchScreenProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const startTimeRef = useRef<number>(0);
@@ -160,10 +205,10 @@ export function LaunchScreen({ onStart }: LaunchScreenProps) {
   const showBarsRef = useRef(true);
   const lastFlashActiveRef = useRef(false);
   const lastActIdxRef = useRef(0);
-  const prefersReducedRef = useRef(false);
 
   const [introDone, setIntroDone] = useState(false);
   const [actText, setActText] = useState(ACT_LABELS[0].text);
+  const [elapsedSec, setElapsedSec] = useState(0);
   const [progress, setProgress] = useState(0);
   const [showBars, setShowBars] = useState(true);
   const [flashAlpha, setFlashAlpha] = useState(0);
@@ -176,7 +221,8 @@ export function LaunchScreen({ onStart }: LaunchScreenProps) {
     setIntroDone(true);
     setShowBars(false);
     setProgress(100);
-    setActText(ACT_LABELS[3].text);
+    setElapsedSec(INTRO_DURATION);
+    setActText(ACT_LABELS[5].text);
     setFlashAlpha(0);
   }, []);
 
@@ -190,6 +236,7 @@ export function LaunchScreen({ onStart }: LaunchScreenProps) {
     setIntroDone(false);
     setShowBars(true);
     setProgress(0);
+    setElapsedSec(0);
     setActText(ACT_LABELS[0].text);
     setFlashAlpha(0);
   }, []);
@@ -202,21 +249,19 @@ export function LaunchScreen({ onStart }: LaunchScreenProps) {
 
     const prefersReduced =
       window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    prefersReducedRef.current = prefersReduced;
-
     if (prefersReduced) {
       triggerSkip();
     }
 
     const { pts, edges } = buildIntroParticles();
 
-    // Ambient background warp stars
-    const stars = Array.from({ length: 90 }, (_, i) => ({
+    // 140 radial warp stars for deep cinema parallax
+    const stars = Array.from({ length: 140 }, (_, i) => ({
       angle: ((i * 137.508) * Math.PI) / 180,
-      radius: 0.08 + ((i * 29) % 100) / 100,
-      speed: 0.3 + (i % 5) * 0.14,
-      size: 0.8 + (i % 3) * 0.6,
-      cyan: i % 3 !== 0,
+      radius: 0.05 + ((i * 31) % 100) / 100,
+      speed: 0.22 + (i % 6) * 0.11,
+      size: 0.7 + (i % 3) * 0.55,
+      tint: i % 4 === 0 ? 'violet' : i % 3 === 0 ? 'white' : 'cyan',
     }));
 
     let width = window.innerWidth;
@@ -235,40 +280,40 @@ export function LaunchScreen({ onStart }: LaunchScreenProps) {
 
     startTimeRef.current = performance.now();
     let rafId = 0;
-    let lastProgressPush = 0;
+    let lastUiPush = 0;
 
     const frame = (now: number) => {
       const rawElapsed = (now - startTimeRef.current) / 1000;
-      const t = skippedRef.current ? 7.2 + rawElapsed : rawElapsed;
+      const t = skippedRef.current ? 16.5 + rawElapsed : rawElapsed;
 
       ctx.clearRect(0, 0, width, height);
 
       const cx = width / 2;
       const cy = height / 2;
-      const baseScale = Math.min(width / 1200, height / 700, 1.25) * 1.15;
+      const baseScale = Math.min(width / 1220, height / 700, 1.24) * 1.1;
 
-      // Update UI milestone text & timeline cleanly without stale closures
+      // Clean milestone UI updates (never stale closure)
       if (!skippedRef.current && !introDoneRef.current) {
-        const pct = Math.min(100, (t / INTRO_DURATION) * 100);
-        if (now - lastProgressPush > 45) {
-          lastProgressPush = now;
-          setProgress(pct);
+        if (now - lastUiPush > 55) {
+          lastUiPush = now;
+          setProgress(Math.min(100, (t / INTRO_DURATION) * 100));
+          setElapsedSec(t);
         }
         const actIdx = ACT_LABELS.findIndex((a) => t >= a.start && t < a.end);
         if (actIdx !== -1 && actIdx !== lastActIdxRef.current) {
           lastActIdxRef.current = actIdx;
           setActText(ACT_LABELS[actIdx].text);
         }
-        // Subtle flash right at the transition into title card (5.15s -> 5.95s)
-        if (t >= 5.15 && t <= 5.95) {
-          const ft = (t - 5.15) / 0.8;
+        // Subtle theatrical flash right as match bursts into title card
+        if (t >= 12.95 && t <= 13.85) {
+          const ft = (t - 12.95) / 0.9;
           lastFlashActiveRef.current = true;
-          setFlashAlpha(Math.sin(ft * Math.PI) * 0.42);
+          setFlashAlpha(Math.sin(ft * Math.PI) * 0.44);
         } else if (lastFlashActiveRef.current) {
           lastFlashActiveRef.current = false;
           setFlashAlpha(0);
         }
-        if (t >= 5.45 && showBarsRef.current) {
+        if (t >= 13.5 && showBarsRef.current) {
           showBarsRef.current = false;
           setShowBars(false);
         }
@@ -279,138 +324,203 @@ export function LaunchScreen({ onStart }: LaunchScreenProps) {
           setFlashAlpha(0);
           setIntroDone(true);
           setProgress(100);
+          setElapsedSec(INTRO_DURATION);
           setShowBars(false);
-          setActText(ACT_LABELS[3].text);
+          setActText(ACT_LABELS[5].text);
         }
       }
 
-      // Compute act morph factors
-      const warpPhase = clamp01(t / 1.9);
-      const formFace = easeOutExpo(clamp01((t - 1.1) / 2.1)); // 0 -> 1 (particles morph into face)
-      const disperseToRing = easeInOutCubic(clamp01((t - 4.0) / 1.65)); // 0 -> 1 (face expands into orbital ring)
-      const meshAlpha =
-        easeOutCubic(clamp01((t - 2.0) / 0.8)) * (1 - easeInOutCubic(clamp01((t - 4.0) / 1.1)));
-      const scanActive = t > 2.0 && t < 4.55;
-      const scanNorm = clamp01((t - 2.0) / 2.4);
-      const scanY = -168 + scanNorm * 336;
+      // Morph curves across the 6 theatrical acts
+      const toFace = easeOutExpo(clamp01((t - 4.4) / 2.2)); // Act II->III
+      const toGrid = easeInOutCubic(clamp01((t - 8.7) / 1.55)); // Act III->IV
+      const toRing = easeInOutCubic(clamp01((t - 11.5) / 1.85)); // Act IV->VI
 
-      // Central atmospheric radial core glow
-      const coreRadius = 180 + Math.sin(t * 1.4) * 24 + disperseToRing * 160;
-      const coreAlpha = t < 5.6 ? 0.28 + formFace * 0.14 : 0.2 + Math.sin(t * 1.1) * 0.04;
-      const coreGrad = ctx.createRadialGradient(cx, cy, 8, cx, cy, coreRadius * baseScale);
-      coreGrad.addColorStop(0, `rgba(34, 211, 238, ${coreAlpha})`);
-      coreGrad.addColorStop(0.45, `rgba(37, 99, 235, ${coreAlpha * 0.45})`);
-      coreGrad.addColorStop(0.8, `rgba(124, 58, 237, ${coreAlpha * 0.18})`);
+      const meshAlpha =
+        smoothWindow(t, 5.2, 1.0, 8.2, 0.95);
+
+      const mathAlpha = smoothWindow(t, 2.3, 0.9, 4.9, 1.0);
+
+      // Dual biometric scan passes during Act III
+      const scan1 = t > 5.7 && t < 7.25 ? clamp01((t - 5.7) / 1.55) : -1;
+      const scan2 = t > 7.25 && t < 8.65 ? 1 - clamp01((t - 7.25) / 1.4) : -1;
+      const activeScanNorm = scan1 >= 0 ? scan1 : scan2;
+      const scanActive = activeScanNorm >= 0;
+      const scanY = -172 + activeScanNorm * 344;
+      const scanIsViolet = scan2 >= 0;
+
+      // Central atmospheric radial core glow (breathes & shifts hue gently across acts)
+      const nebulaR = (210 + Math.sin(t * 0.9) * 32 + toRing * 165) * baseScale;
+      const nebulaAlpha =
+        t < 1.5
+          ? easeOutCubic(t / 1.5) * 0.34
+          : t < 13.7
+          ? 0.28 + toFace * 0.1 * (1 - toRing) + (scanIsViolet ? 0.08 : 0)
+          : 0.22 + Math.sin(t * 0.9) * 0.035;
+      const coreGrad = ctx.createRadialGradient(cx, cy, 8, cx, cy, nebulaR);
+      coreGrad.addColorStop(
+        0,
+        scanIsViolet
+          ? `rgba(129, 140, 248, ${nebulaAlpha})`
+          : `rgba(34, 211, 238, ${nebulaAlpha})`
+      );
+      coreGrad.addColorStop(0.42, `rgba(37, 99, 235, ${nebulaAlpha * 0.5})`);
+      coreGrad.addColorStop(0.76, `rgba(124, 58, 237, ${nebulaAlpha * 0.22})`);
       coreGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
       ctx.fillStyle = coreGrad;
       ctx.fillRect(0, 0, width, height);
 
-      // Act 1 Warp starfield streaks
-      const streakFade = 1 - easeInOutCubic(clamp01((t - 1.6) / 1.6));
-      const maxDim = Math.hypot(width, height) * 0.62;
+      // Act I & II radial warp starfield streaks (calm down smoothly by Act VI)
+      const streakIntensity = 1 - easeInOutCubic(clamp01((t - 3.6) / 3.2));
+      const maxDim = Math.hypot(width, height) * 0.65;
       for (let i = 0; i < stars.length; i++) {
         const st = stars[i];
-        const cycle = (st.radius + t * st.speed * (0.25 + streakFade * 0.95)) % 1;
+        const speedMul = 0.16 + streakIntensity * 0.88;
+        const cycle = (st.radius + t * st.speed * speedMul) % 1;
         const rNow = cycle * maxDim;
-        const rPrev = Math.max(0, cycle - (0.015 + streakFade * 0.085)) * maxDim;
+        const rPrev = Math.max(0, cycle - (0.012 + streakIntensity * 0.095)) * maxDim;
         const x1 = cx + Math.cos(st.angle) * rNow;
-        const y1 = cy + Math.sin(st.angle) * rNow * 0.85;
+        const y1 = cy + Math.sin(st.angle) * rNow * 0.86;
         const x0 = cx + Math.cos(st.angle) * rPrev;
-        const y0 = cy + Math.sin(st.angle) * rPrev * 0.85;
-        const alpha = (0.14 + cycle * 0.42) * (0.3 + streakFade * 0.7);
+        const y0 = cy + Math.sin(st.angle) * rPrev * 0.86;
+        const alpha = (0.1 + cycle * 0.4) * (0.28 + streakIntensity * 0.72);
         ctx.beginPath();
         ctx.moveTo(x0, y0);
         ctx.lineTo(x1, y1);
-        ctx.strokeStyle = st.cyan
-          ? `rgba(103, 232, 249, ${alpha})`
-          : `rgba(167, 139, 250, ${alpha * 0.8})`;
+        ctx.strokeStyle =
+          st.tint === 'violet'
+            ? `rgba(167, 139, 250, ${alpha * 0.8})`
+            : st.tint === 'white'
+            ? `rgba(224, 242, 254, ${alpha * 0.85})`
+            : `rgba(103, 232, 249, ${alpha})`;
         ctx.lineWidth = st.size;
         ctx.stroke();
       }
 
-      // Precision rotating HUD rings (fade in around face, stay subtly behind title)
-      const hudAlpha = easeOutCubic(clamp01((t - 1.4) / 1.2));
-      if (hudAlpha > 0.01) {
-        const outerR = (210 + disperseToRing * 72) * baseScale;
-        ctx.save();
-        ctx.translate(cx, cy);
-
-        // Outer solid thin ring with orbiting beacon
-        ctx.rotate(t * 0.16);
-        ctx.beginPath();
-        ctx.arc(0, 0, outerR, 0, Math.PI * 2);
-        ctx.strokeStyle = `rgba(34, 211, 238, ${hudAlpha * (disperseToRing > 0.8 ? 0.16 : 0.34)})`;
-        ctx.lineWidth = 1.2;
-        ctx.stroke();
-
-        // Two glowing arc segments
-        ctx.beginPath();
-        ctx.arc(0, 0, outerR + 10 * baseScale, 0, Math.PI * 0.45);
-        ctx.strokeStyle = `rgba(103, 232, 249, ${hudAlpha * 0.55})`;
-        ctx.lineWidth = 2.2;
-        ctx.stroke();
-        ctx.beginPath();
-        ctx.arc(0, 0, outerR + 10 * baseScale, Math.PI, Math.PI * 1.45);
-        ctx.stroke();
-
-        // Orbiting bright beacon node
-        ctx.beginPath();
-        ctx.arc(outerR, 0, 3.6, 0, Math.PI * 2);
-        ctx.fillStyle = `rgba(224, 242, 254, ${hudAlpha * 0.9})`;
-        ctx.fill();
-
-        // Inner dashed counter-rotating ring
-        ctx.rotate(-t * 0.28);
-        ctx.setLineDash([5, 10]);
-        ctx.beginPath();
-        ctx.arc(0, 0, outerR * 0.78, 0, Math.PI * 2);
-        ctx.strokeStyle = `rgba(56, 189, 248, ${hudAlpha * (disperseToRing > 0.8 ? 0.14 : 0.28)})`;
-        ctx.lineWidth = 1.1;
-        ctx.stroke();
-        ctx.setLineDash([]);
-        ctx.restore();
-      }
-
-      // Compute shockwave pulse rings during Act 3 burst (t ~ 4.0 -> 5.6)
-      if (t > 3.9 && t < 5.7) {
-        for (const delay of [0, 0.24]) {
-          const wt = clamp01((t - 3.9 - delay) / 1.45);
+      // Act I expanding sonar boot rings
+      if (t < 3.4) {
+        for (let k = 0; k < 3; k++) {
+          const wt = clamp01((t - k * 0.55) / 1.9);
           if (wt > 0 && wt < 1) {
-            const wr = (30 + easeOutCubic(wt) * 520) * baseScale;
             ctx.beginPath();
-            ctx.arc(cx, cy, wr, 0, Math.PI * 2);
-            ctx.strokeStyle = `rgba(103, 232, 249, ${(1 - wt) * 0.55})`;
-            ctx.lineWidth = (1 - wt) * 4 + 0.6;
+            ctx.arc(cx, cy, (20 + easeOutCubic(wt) * 320) * baseScale, 0, Math.PI * 2);
+            ctx.strokeStyle = `rgba(34, 211, 238, ${(1 - wt) * 0.36})`;
+            ctx.lineWidth = 1.6;
             ctx.stroke();
           }
         }
       }
 
-      // Project all facial / orbital particles
-      const yaw = Math.sin(t * 0.7) * 0.28 * (1 - disperseToRing) + (t * 0.12) * disperseToRing;
-      const pitch = Math.sin(t * 0.48) * 0.08 * (1 - disperseToRing);
+      // Precision rotating HUD rings (fade in during Act II, stay subtly behind Title)
+      const hudAlpha = easeOutCubic(clamp01((t - 2.2) / 1.8));
+      if (hudAlpha > 0.01) {
+        const ringAlphaMul = toRing > 0.7 ? 0.2 : 0.42;
+        const outerR = (218 + toGrid * 24 + toRing * 68) * baseScale;
+        ctx.save();
+        ctx.translate(cx, cy);
+
+        // Main outer ring with glowing arc segments
+        ctx.rotate(t * 0.14);
+        ctx.beginPath();
+        ctx.arc(0, 0, outerR, 0, Math.PI * 2);
+        ctx.strokeStyle = `rgba(34, 211, 238, ${hudAlpha * ringAlphaMul * 0.75})`;
+        ctx.lineWidth = 1.2;
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.arc(0, 0, outerR + 12 * baseScale, 0, Math.PI * 0.42);
+        ctx.strokeStyle = `rgba(103, 232, 249, ${hudAlpha * (toRing > 0.7 ? 0.28 : 0.65)})`;
+        ctx.lineWidth = 2.4;
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(0, 0, outerR + 12 * baseScale, Math.PI, Math.PI * 1.42);
+        ctx.stroke();
+
+        // Orbiting bright beacon node
+        ctx.beginPath();
+        ctx.arc(outerR, 0, 3.8, 0, Math.PI * 2);
+        ctx.fillStyle = `rgba(224, 242, 254, ${hudAlpha * 0.9})`;
+        ctx.fill();
+
+        // Dashed counter-rotating inner ring + precision tick marks
+        ctx.rotate(-t * 0.25);
+        ctx.setLineDash([5, 11]);
+        ctx.beginPath();
+        ctx.arc(0, 0, outerR * 0.78, 0, Math.PI * 2);
+        ctx.strokeStyle = `rgba(129, 140, 248, ${hudAlpha * ringAlphaMul * 0.65})`;
+        ctx.lineWidth = 1.1;
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        if (toRing < 0.85) {
+          for (let deg = 0; deg < 360; deg += 15) {
+            const rad = (deg * Math.PI) / 180;
+            const major = deg % 45 === 0;
+            const r1 = outerR * (major ? 0.87 : 0.91);
+            const r2 = outerR * 0.95;
+            ctx.beginPath();
+            ctx.moveTo(Math.cos(rad) * r1, Math.sin(rad) * r1);
+            ctx.lineTo(Math.cos(rad) * r2, Math.sin(rad) * r2);
+            ctx.strokeStyle = `rgba(103, 232, 249, ${hudAlpha * (major ? 0.45 : 0.18) * (1 - toRing)})`;
+            ctx.lineWidth = major ? 1.4 : 0.8;
+            ctx.stroke();
+          }
+        }
+        ctx.restore();
+      }
+
+      // Act II floating glowing mathematical formulas in 3D space
+      if (mathAlpha > 0.02) {
+        ctx.save();
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        for (let i = 0; i < MATH_GLYPHS.length; i++) {
+          const g = MATH_GLYPHS[i];
+          const a = g.angle + (t - 2.3) * 0.16;
+          const gx = Math.cos(a) * g.r * baseScale;
+          const gy = Math.sin(a) * g.r * 0.52 * baseScale;
+          const driftY = Math.sin(t * 1.4 + i) * 8;
+          ctx.font = `600 ${Math.round(g.size * baseScale)}px "Space Grotesk", "JetBrains Mono", sans-serif`;
+          ctx.fillStyle = g.color;
+          ctx.globalAlpha = mathAlpha * (0.48 + 0.35 * (0.5 + 0.5 * Math.sin(t * 2 + i)));
+          ctx.fillText(g.text, cx + gx, cy + gy + driftY);
+        }
+        ctx.restore();
+      }
+
+      // Project particles smoothly across: Warp -> Face -> 512-D Grid -> Orbital Constellation
+      const yaw =
+        toRing > 0.01
+          ? (t - 11.5) * 0.16
+          : toGrid > 0.01
+          ? Math.sin(t * 0.8) * 0.36 * toGrid
+          : Math.sin(t * 0.65) * 0.28;
+      const pitch = Math.sin(t * 0.44) * 0.08 * (1 - toRing);
       const cosY = Math.cos(yaw);
       const sinY = Math.sin(yaw);
       const cosP = Math.cos(pitch);
       const sinP = Math.sin(pitch);
 
-      const projected = new Array<{ x: number; y: number; z: number; scanBoost: number; p: FacePoint }>(pts.length);
+      const projected = new Array<{ x: number; y: number; z: number; scanBoost: number; p: IntroParticle }>(pts.length);
 
       for (let i = 0; i < pts.length; i++) {
         const p = pts[i];
-        // Interpolate Start -> Face -> Orbital Ring
-        const bx = p.sx + (p.fx - p.sx) * formFace;
-        const by = p.sy + (p.fy - p.sy) * formFace;
-        const bz = p.sz + (p.fz - p.sz) * formFace;
+        // Stage 1: Warp -> Face
+        let tx = p.sx + (p.fx - p.sx) * toFace;
+        let ty = p.sy + (p.fy - p.sy) * toFace;
+        let tz = p.sz + (p.fz - p.sz) * toFace;
 
-        // Ambient gentle swirl once in orbital title hold
-        const swirlA = disperseToRing * (t - 4.0) * 0.22;
-        const oxRot = p.ox * Math.cos(swirlA) - p.oy * Math.sin(swirlA);
-        const oyRot = p.ox * Math.sin(swirlA) + p.oy * Math.cos(swirlA);
+        // Stage 2: Face -> 512-D Embedding Matrix Cylinder
+        tx = tx + (p.gx - tx) * toGrid;
+        ty = ty + (p.gy - ty) * toGrid;
+        tz = tz + (p.gz - tz) * toGrid;
 
-        const tx = bx + (oxRot * 1.48 - bx) * disperseToRing;
-        const ty = by + (oyRot * 1.25 - by) * disperseToRing;
-        const tz = bz + (p.oz - bz) * disperseToRing;
+        // Stage 3: Matrix -> Serene Orbital Constellation behind title
+        const swirl = toRing * (t - 11.5) * 0.14;
+        const oxR = p.ox * Math.cos(swirl) - p.oy * Math.sin(swirl);
+        const oyR = p.ox * Math.sin(swirl) + p.oy * Math.cos(swirl);
+        tx = tx + (oxR * 1.4 - tx) * toRing;
+        ty = ty + (oyR * 1.24 - ty) * toRing;
+        tz = tz + (p.oz - tz) * toRing;
 
         // 3D rotation
         const x1 = tx * cosY + tz * sinY;
@@ -418,7 +528,7 @@ export function LaunchScreen({ onStart }: LaunchScreenProps) {
         const y2 = ty * cosP - z1 * sinP;
         const z2 = ty * sinP + z1 * cosP;
 
-        const persp = 640 / Math.max(120, 640 - z2);
+        const persp = 660 / Math.max(120, 660 - z2);
         const scanBoost = scanActive ? Math.exp(-Math.pow((p.fy - scanY) / 24, 2)) : 0;
 
         projected[i] = {
@@ -430,7 +540,7 @@ export function LaunchScreen({ onStart }: LaunchScreenProps) {
         };
       }
 
-      // Draw neural wireframe edges during Act 2
+      // Draw neural wireframe mesh during Act III
       if (meshAlpha > 0.02) {
         for (let i = 0; i < edges.length; i++) {
           const [aIdx, bIdx] = edges[i];
@@ -442,67 +552,83 @@ export function LaunchScreen({ onStart }: LaunchScreenProps) {
           ctx.lineTo(b.x, b.y);
           ctx.strokeStyle =
             boost > 0.35
-              ? `rgba(224, 242, 254, ${(0.35 + boost * 0.5) * meshAlpha})`
-              : `rgba(34, 211, 238, ${0.26 * meshAlpha})`;
-          ctx.lineWidth = boost > 0.35 ? 1.15 : 0.72;
+              ? scanIsViolet
+                ? `rgba(196, 181, 253, ${(0.38 + boost * 0.5) * meshAlpha})`
+                : `rgba(224, 242, 254, ${(0.38 + boost * 0.5) * meshAlpha})`
+              : `rgba(34, 211, 238, ${0.28 * meshAlpha})`;
+          ctx.lineWidth = boost > 0.35 ? 1.2 : 0.72;
           ctx.stroke();
         }
       }
 
-      // Draw glowing particles
-      const particleDim = disperseToRing > 0.7 ? 0.38 : 1;
+      // Draw particles (morphing into crisp glowing square nodes during Act IV 512-D matrix!)
+      const particleDim = toRing > 0.7 ? 0.36 : toFace < 0.2 ? 0.55 : 1;
+      const drawAsSquares = toGrid > 0.3 && toRing < 0.65;
       for (let i = 0; i < projected.length; i++) {
         const q = projected[i];
-        const alpha = Math.min(1, (0.35 + formFace * 0.55) * q.p.bright + q.scanBoost * 0.6) * particleDim;
-        const radius = (q.p.size + q.scanBoost * 1.4) * (0.75 + baseScale * 0.28);
+        const alpha =
+          Math.min(1, (0.35 + toFace * 0.55) * q.p.bright + q.scanBoost * 0.65) * particleDim;
+        const r = (q.p.size + q.scanBoost * 1.45) * (0.76 + baseScale * 0.26);
 
-        if (q.p.landmark && (formFace > 0.4 || q.scanBoost > 0.25) && disperseToRing < 0.85) {
+        if (drawAsSquares) {
+          const side = r * 2.2;
+          const pulse = 0.6 + 0.4 * Math.sin(t * 4.5 + q.p.seed);
+          ctx.fillStyle =
+            i % 3 === 0
+              ? `rgba(167, 139, 250, ${alpha * pulse})`
+              : `rgba(34, 211, 238, ${alpha * pulse})`;
+          ctx.fillRect(q.x - side / 2, q.y - side / 2, side, side);
+        } else {
+          if (q.p.landmark && (toFace > 0.4 || q.scanBoost > 0.25) && toRing < 0.8) {
+            ctx.beginPath();
+            ctx.arc(q.x, q.y, r * 2.6, 0, Math.PI * 2);
+            ctx.fillStyle = scanIsViolet
+              ? `rgba(129, 140, 248, ${(0.14 + q.scanBoost * 0.3) * particleDim})`
+              : `rgba(34, 211, 238, ${(0.13 + q.scanBoost * 0.3) * particleDim})`;
+            ctx.fill();
+          }
           ctx.beginPath();
-          ctx.arc(q.x, q.y, radius * 2.5, 0, Math.PI * 2);
-          ctx.fillStyle = `rgba(34, 211, 238, ${(0.12 + q.scanBoost * 0.28) * particleDim})`;
+          ctx.arc(q.x, q.y, r, 0, Math.PI * 2);
+          ctx.fillStyle =
+            q.scanBoost > 0.45
+              ? `rgba(240, 249, 255, ${Math.min(1, alpha * 1.25)})`
+              : q.p.landmark
+              ? `rgba(103, 232, 249, ${alpha})`
+              : `rgba(96, 165, 250, ${alpha * 0.85})`;
           ctx.fill();
         }
-
-        ctx.beginPath();
-        ctx.arc(q.x, q.y, radius, 0, Math.PI * 2);
-        ctx.fillStyle =
-          q.scanBoost > 0.45
-            ? `rgba(240, 249, 255, ${Math.min(1, alpha * 1.25)})`
-            : q.p.landmark
-            ? `rgba(103, 232, 249, ${alpha})`
-            : `rgba(96, 165, 250, ${alpha * 0.85})`;
-        ctx.fill();
       }
 
-      // Draw sweeping biometric scan laser beam across face (Act 2)
+      // Sweeping dual biometric laser beam (Act III)
       if (scanActive) {
         const beamY = cy + scanY * baseScale;
-        const bw = 200 * baseScale;
+        const bw = 205 * baseScale;
         const beamGrad = ctx.createLinearGradient(cx - bw, beamY, cx + bw, beamY);
+        const mid = scanIsViolet ? 'rgba(196,181,253,0.9)' : 'rgba(34,211,238,0.9)';
         beamGrad.addColorStop(0, 'rgba(34,211,238,0)');
-        beamGrad.addColorStop(0.25, 'rgba(34,211,238,0.85)');
+        beamGrad.addColorStop(0.25, mid);
         beamGrad.addColorStop(0.5, 'rgba(255,255,255,1)');
-        beamGrad.addColorStop(0.75, 'rgba(34,211,238,0.85)');
+        beamGrad.addColorStop(0.75, mid);
         beamGrad.addColorStop(1, 'rgba(34,211,238,0)');
         ctx.fillStyle = beamGrad;
-        ctx.fillRect(cx - bw, beamY - 1.2, bw * 2, 2.4);
+        ctx.fillRect(cx - bw, beamY - 1.3, bw * 2, 2.6);
 
-        const halo = ctx.createLinearGradient(0, beamY - 30, 0, beamY + 30);
+        const halo = ctx.createLinearGradient(0, beamY - 34, 0, beamY + 34);
         halo.addColorStop(0, 'rgba(34,211,238,0)');
-        halo.addColorStop(0.5, 'rgba(34,211,238,0.2)');
+        halo.addColorStop(0.5, scanIsViolet ? 'rgba(129,140,248,0.22)' : 'rgba(34,211,238,0.22)');
         halo.addColorStop(1, 'rgba(34,211,238,0)');
         ctx.fillStyle = halo;
-        ctx.fillRect(cx - bw, beamY - 30, bw * 2, 60);
+        ctx.fillRect(cx - bw, beamY - 34, bw * 2, 68);
       }
 
-      // Corner targeting brackets snapping around face during Act 2
-      if (t > 1.8 && t < 4.5) {
-        const snap = easeOutExpo(clamp01((t - 1.8) / 0.7));
-        const fade = 1 - easeInOutCubic(clamp01((t - 3.9) / 0.6));
-        const br = (210 - snap * 44) * baseScale;
-        const len = 28 * baseScale;
-        ctx.strokeStyle = `rgba(103, 232, 249, ${0.72 * fade * snap})`;
-        ctx.lineWidth = 2;
+      // Corner targeting brackets snapping around face during Act III
+      if (t > 5.0 && t < 8.95) {
+        const snap = easeOutExpo(clamp01((t - 5.0) / 0.8));
+        const fade = 1 - easeInOutCubic(clamp01((t - 8.2) / 0.7));
+        const br = (218 - snap * 48) * baseScale;
+        const len = 30 * baseScale;
+        ctx.strokeStyle = `rgba(103, 232, 249, ${0.78 * fade * snap})`;
+        ctx.lineWidth = 2.1;
         const corners = [
           [cx - br, cy - br * 1.12, 1, 1],
           [cx + br, cy - br * 1.12, -1, 1],
@@ -518,27 +644,76 @@ export function LaunchScreen({ onStart }: LaunchScreenProps) {
         }
       }
 
-      // Horizontal anamorphic lens flare sweep right before FACEAI title lands (t ~ 4.9 -> 5.8)
-      if (t > 4.8 && t < 6.0) {
-        const ft = clamp01((t - 4.8) / 1.2);
-        const flareAlpha = Math.sin(ft * Math.PI) * 0.7;
-        const fw = width * (0.3 + ft * 0.75);
+      // Act V: Cosine Similarity Vector Convergence (A & B swing together -> Match!)
+      const vecAlpha = smoothWindow(t, 11.2, 0.45, 12.6, 0.65);
+      if (vecAlpha > 0.02) {
+        const converge = easeInOutCubic(clamp01((t - 11.35) / 1.25));
+        const angleA = -0.35;
+        const angleB = -0.35 - (1 - converge) * 0.95; // closes cleanly to θ → 0°
+        const len = 185 * baseScale;
+        const ox = cx - 40 * baseScale;
+        const oy = cy + 68 * baseScale;
+
+        // Angular arc
+        ctx.beginPath();
+        ctx.arc(ox, oy, 72 * baseScale, angleB, angleA);
+        ctx.strokeStyle = `rgba(52, 211, 153, ${vecAlpha * 0.85})`;
+        ctx.lineWidth = 2.6;
+        ctx.stroke();
+
+        // Vector A (cyan)
+        ctx.beginPath();
+        ctx.moveTo(ox, oy);
+        ctx.lineTo(ox + Math.cos(angleA) * len, oy + Math.sin(angleA) * len);
+        ctx.strokeStyle = `rgba(34, 211, 238, ${vecAlpha})`;
+        ctx.lineWidth = 3.2;
+        ctx.stroke();
+
+        // Vector B (violet -> emerald when matched)
+        ctx.beginPath();
+        ctx.moveTo(ox, oy);
+        ctx.lineTo(ox + Math.cos(angleB) * len, oy + Math.sin(angleB) * len);
+        ctx.strokeStyle =
+          converge > 0.85
+            ? `rgba(52, 211, 153, ${vecAlpha})`
+            : `rgba(167, 139, 250, ${vecAlpha})`;
+        ctx.lineWidth = 3.2;
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.arc(ox, oy, 5, 0, Math.PI * 2);
+        ctx.fillStyle = `rgba(248, 250, 252, ${vecAlpha})`;
+        ctx.fill();
+      }
+
+      // Act V Triple Shockwave Burst right on Identity Verification (t ~ 12.4 -> 14.2)
+      if (t > 12.35 && t < 14.4) {
+        for (const delay of [0, 0.22, 0.44]) {
+          const wt = clamp01((t - 12.35 - delay) / 1.45);
+          if (wt > 0 && wt < 1) {
+            ctx.beginPath();
+            ctx.arc(cx, cy, (26 + easeOutCubic(wt) * 580) * baseScale, 0, Math.PI * 2);
+            ctx.strokeStyle =
+              delay === 0.22
+                ? `rgba(167, 139, 250, ${(1 - wt) * 0.5})`
+                : `rgba(103, 232, 249, ${(1 - wt) * 0.6})`;
+            ctx.lineWidth = (1 - wt) * 4.5 + 0.6;
+            ctx.stroke();
+          }
+        }
+      }
+
+      // Anamorphic horizontal lens flare sweeping across into Title Reveal
+      if (t > 12.55 && t < 13.95) {
+        const ft = clamp01((t - 12.55) / 1.4);
+        const flareAlpha = Math.sin(ft * Math.PI) * 0.78;
+        const fw = width * (0.28 + ft * 0.85);
         const flareGrad = ctx.createLinearGradient(cx - fw / 2, cy, cx + fw / 2, cy);
         flareGrad.addColorStop(0, 'rgba(34,211,238,0)');
         flareGrad.addColorStop(0.5, `rgba(224,242,254,${flareAlpha})`);
         flareGrad.addColorStop(1, 'rgba(34,211,238,0)');
         ctx.fillStyle = flareGrad;
-        ctx.fillRect(cx - fw / 2, cy - 2, fw, 4);
-      }
-
-      // Subtle Act 1 boot pulse ring at origin
-      if (t < 1.8 && warpPhase > 0) {
-        const pulseR = (10 + easeOutCubic(warpPhase) * 140) * baseScale;
-        ctx.beginPath();
-        ctx.arc(cx, cy, pulseR, 0, Math.PI * 2);
-        ctx.strokeStyle = `rgba(34, 211, 238, ${(1 - warpPhase) * 0.5})`;
-        ctx.lineWidth = 1.6;
-        ctx.stroke();
+        ctx.fillRect(cx - fw / 2, cy - 2.4, fw, 4.8);
       }
 
       rafId = requestAnimationFrame(frame);
@@ -549,7 +724,6 @@ export function LaunchScreen({ onStart }: LaunchScreenProps) {
       cancelAnimationFrame(rafId);
       window.removeEventListener('resize', resize);
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [triggerSkip]);
 
   const titleLetters = 'FACEAI'.split('');
@@ -562,7 +736,7 @@ export function LaunchScreen({ onStart }: LaunchScreenProps) {
       transition={{ duration: 0.72, ease: [0.22, 1, 0.36, 1] }}
       className="fixed inset-0 z-40 overflow-hidden select-none flex items-center justify-center"
     >
-      {/* Full-viewport 60fps Cinematic Intro Canvas */}
+      {/* Full-viewport 60fps 15s Theatrical Intro Canvas */}
       <canvas ref={canvasRef} className="absolute inset-0 w-full h-full pointer-events-none" />
 
       {/* Subtle transition light flash */}
@@ -575,19 +749,19 @@ export function LaunchScreen({ onStart }: LaunchScreenProps) {
 
       {/* Cinema Letterbox Bars (smoothly open when FACEAI title lands) */}
       <motion.div
-        initial={{ height: '9vh' }}
-        animate={{ height: showBars ? '9vh' : '0vh' }}
-        transition={{ duration: 0.85, ease: [0.22, 1, 0.36, 1] }}
+        initial={{ height: '9.5vh' }}
+        animate={{ height: showBars ? '9.5vh' : '0vh' }}
+        transition={{ duration: 0.9, ease: [0.22, 1, 0.36, 1] }}
         className="pointer-events-none fixed top-0 inset-x-0 z-30 bg-[#010307] border-b border-cyan-400/20"
       />
       <motion.div
-        initial={{ height: '9vh' }}
-        animate={{ height: showBars ? '9vh' : '0vh' }}
-        transition={{ duration: 0.85, ease: [0.22, 1, 0.36, 1] }}
+        initial={{ height: '9.5vh' }}
+        animate={{ height: showBars ? '9.5vh' : '0vh' }}
+        transition={{ duration: 0.9, ease: [0.22, 1, 0.36, 1] }}
         className="pointer-events-none fixed bottom-0 inset-x-0 z-30 bg-[#010307] border-t border-cyan-400/20"
       />
 
-      {/* During Intro Acts 1–3: Floating Cinema Caption + Timeline + Skip */}
+      {/* During Intro Acts I–V: Floating Cinema Caption + Timecode + Timeline + Skip */}
       <AnimatePresence>
         {!introDone && (
           <motion.div
@@ -600,21 +774,29 @@ export function LaunchScreen({ onStart }: LaunchScreenProps) {
           >
             <motion.p
               key={actText}
-              initial={{ opacity: 0, y: 8, filter: 'blur(4px)' }}
+              initial={{ opacity: 0, y: 10, filter: 'blur(5px)' }}
               animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
-              exit={{ opacity: 0, y: -6 }}
-              transition={{ duration: 0.38 }}
-              className="font-mono text-[11px] md:text-xs tracking-[0.34em] text-cyan-200/95 uppercase text-center glow-text-cyan mb-4"
+              exit={{ opacity: 0, y: -8 }}
+              transition={{ duration: 0.45 }}
+              className="font-mono text-[11px] md:text-xs tracking-[0.34em] text-cyan-100 uppercase text-center glow-text-cyan mb-3.5"
             >
               {actText}
             </motion.p>
 
-            {/* Sleek Timeline Bar */}
-            <div className="w-60 md:w-80 h-[2px] rounded-full bg-slate-800/80 overflow-hidden mb-4">
-              <div
-                className="h-full bg-gradient-to-r from-blue-500 via-cyan-300 to-violet-400 shadow-[0_0_12px_#22d3ee]"
-                style={{ width: `${progress}%` }}
-              />
+            {/* Sleek Timeline Bar with Timecode */}
+            <div className="w-64 md:w-96 flex items-center gap-3 mb-4">
+              <span className="font-mono text-[10px] text-cyan-300/90 tabular-nums">
+                {formatTime(elapsedSec)}
+              </span>
+              <div className="flex-1 h-[2.5px] rounded-full bg-slate-800/85 overflow-hidden">
+                <div
+                  className="h-full bg-gradient-to-r from-blue-500 via-cyan-300 to-violet-400 shadow-[0_0_12px_#22d3ee]"
+                  style={{ width: `${progress}%` }}
+                />
+              </div>
+              <span className="font-mono text-[10px] text-slate-400 tabular-nums">
+                {formatTime(INTRO_DURATION)}
+              </span>
             </div>
 
             <button
@@ -629,14 +811,14 @@ export function LaunchScreen({ onStart }: LaunchScreenProps) {
         )}
       </AnimatePresence>
 
-      {/* Act 4: Monumental Title Card & START PRESENTATION CTA */}
+      {/* Act VI: Monumental Title Card & START PRESENTATION CTA */}
       <AnimatePresence>
         {introDone && (
           <motion.div
             key="title-card"
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
-            transition={{ duration: 0.65 }}
+            transition={{ duration: 0.7 }}
             className="relative z-30 w-full max-w-4xl flex flex-col items-center text-center px-6"
           >
             {/* Eyebrow pill */}
@@ -660,11 +842,11 @@ export function LaunchScreen({ onStart }: LaunchScreenProps) {
               {titleLetters.map((ch, idx) => (
                 <motion.span
                   key={idx}
-                  initial={{ opacity: 0, y: 40, scale: 1.18, filter: 'blur(14px)' }}
+                  initial={{ opacity: 0, y: 42, scale: 1.2, filter: 'blur(14px)' }}
                   animate={{ opacity: 1, y: 0, scale: 1, filter: 'blur(0px)' }}
                   transition={{
-                    duration: 0.72,
-                    delay: 0.14 + idx * 0.07,
+                    duration: 0.78,
+                    delay: 0.14 + idx * 0.075,
                     ease: [0.22, 1, 0.36, 1],
                   }}
                   className="font-display font-extrabold tracking-[-0.03em] text-gradient-hero glow-text-cyan leading-[0.98] inline-block"
@@ -678,7 +860,7 @@ export function LaunchScreen({ onStart }: LaunchScreenProps) {
             <motion.span
               initial={{ opacity: 0, y: 16 }}
               animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.65, delay: 0.55 }}
+              transition={{ duration: 0.65, delay: 0.58 }}
               className="block font-heading font-medium text-slate-100/95 tracking-[0.14em] mt-2"
               style={{ fontSize: 'clamp(0.95rem, 1.9vw, 1.45rem)' }}
             >
@@ -688,7 +870,7 @@ export function LaunchScreen({ onStart }: LaunchScreenProps) {
             <motion.p
               initial={{ opacity: 0, y: 12 }}
               animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.65, delay: 0.72 }}
+              transition={{ duration: 0.65, delay: 0.76 }}
               className="mt-3.5 max-w-xl text-slate-300/90 font-body text-sm md:text-base tracking-wide"
             >
               Experience the future of intelligent attendance.
@@ -698,7 +880,7 @@ export function LaunchScreen({ onStart }: LaunchScreenProps) {
             <motion.div
               initial={{ opacity: 0, y: 20 }}
               animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.7, delay: 0.88 }}
+              transition={{ duration: 0.7, delay: 0.92 }}
               className="mt-9 flex flex-col items-center gap-3.5"
             >
               <button
@@ -717,7 +899,7 @@ export function LaunchScreen({ onStart }: LaunchScreenProps) {
                 className="inline-flex items-center gap-2 font-mono text-[10.5px] tracking-[0.22em] text-slate-400 hover:text-cyan-200 transition-colors cursor-pointer uppercase"
               >
                 <RotateCcw className="w-3.5 h-3.5" />
-                <span>Replay Intro</span>
+                <span>Replay 15s Intro</span>
               </button>
             </motion.div>
           </motion.div>
